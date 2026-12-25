@@ -1,4 +1,4 @@
-import type { NormalizedFaceBox, Point, Rect } from "./types";
+import type { NormalizedFaceBox, Point, PotatoVariant, Rect } from "./types";
 
 export const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
@@ -81,12 +81,21 @@ export function faceBoxToPageRect(
   };
 }
 
-export function expandAndClampFace(face: Rect, tile: Rect): Rect {
-  const width = clamp(face.width * 1.78, 68, tile.width * 0.99);
-  const height = clamp(face.height * 1.72, 84, Math.max(84, tile.height - 24));
+export function expandAndClampFace(face: Rect, tile: Rect, variant: PotatoVariant): Rect {
+  // The top fifth of Sprout is leaves. Center the rounded body over the face.
+  const sprout = variant === "sprout";
+  const height = sprout
+    ? clamp(face.height * 1.34, 84, tile.height * 0.94)
+    : clamp(face.height * 1.72, 84, Math.max(84, tile.height - 24));
+  const width = sprout
+    ? clamp(face.width * 1.6, 68, Math.min(tile.width * 0.99, height * 0.98))
+    : clamp(face.width * 1.78, 68, tile.width * 0.99);
   const maxVisibleY = tile.y + tile.height;
   const x = clamp(face.x + face.width / 2, tile.x + width / 2, tile.x + tile.width - width / 2);
-  const y = clamp(face.y + face.height / 2, tile.y + height / 2, maxVisibleY - height / 2);
+  // On close-ups, leave enough room for the leaves to turn with the head.
+  const leafOffset = sprout ? Math.min(height * 0.1, (tile.height - height) / 2) : 0;
+  const centerY = face.y + face.height / 2 - leafOffset;
+  const y = clamp(centerY, tile.y + height / 2, maxVisibleY - height / 2);
   return { x: x - width / 2, y: y - height / 2, width, height };
 }
 

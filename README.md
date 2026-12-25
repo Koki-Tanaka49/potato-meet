@@ -2,17 +2,17 @@
 
 Potato Meet is a Chrome extension that overlays animated potatoes on other participants' faces in Google Meet. Video frames and face estimates are processed in your browser and are not persistently stored by the extension.
 
-![Potato Meet in Google Meet](docs/images/potato-meet-browser.png)
+<img src="docs/images/potato-meet-popup.png" alt="Potato Meet popup" width="28%"> <img src="docs/images/potato-meet-browser.png" alt="Sprout in a simulated Google Meet call" width="70%">
 
 ## Features
 
 - Shows potatoes only on confirmed camera faces, excluding your own video and screen shares
-- Offers three styles: classic potato, sweet potato, and purple potato
+- Offers four styles: Sprout, Classic, Sweet and Purple
 - Adds optional frameless sunglasses as a separate layer
-- Reacts to mouth movement and head direction
+- Follows head movement and varies the mouth shape as people talk or smile. All four styles blink, and Sprout’s leaves sway when a head tilts
 - Detects up to 4 faces per camera across up to 8 visible remote camera tiles
 - Automatically adjusts processing load based on the number of participants
-- Shows an instant preview of your selection in the popup
+- Lets you preview motion and switch styles without joining a call or accessing a camera
 
 ## Use in Chrome
 
@@ -31,7 +31,9 @@ On the first build, the project downloads the face-detection model from MediaPip
 4. Choose the `dist` folder in this repository.
 5. Open Google Meet and turn on **Show potatoes** in the Potato Meet popup.
 
-Potato Meet always starts turned off in each new Google Meet tab.
+Potato Meet starts **off** in every new Meet tab. With the effect on, the popup shows the number of potatoes on screen, the number of visible video candidates, and the processing mode. Only your own view changes.
+
+**Try it before a call.** Open the extension in any tab. Move your pointer across the field or press **Try motion** to see the character react. Choose a potato or switch on **Sunglasses**. Your style follows you to the next call. Version 0.4.0 uses Sprout when no style has been saved.
 
 ## Updating and troubleshooting
 
@@ -48,11 +50,13 @@ Version 0.3.6 supports multiple faces in one camera tile. Frames from different 
 | Command | Purpose |
 |---|---|
 | `npm run check` | Run type checking, unit tests, and the production build |
-| `npm run test:browser` | Load the extension in Chrome and run the browser test |
+| `npm run test:browser` | Run extension tests in headless Chromium with an isolated temporary profile |
 | `npm run model` | Download and verify the face-detection model |
-| `npm run assets -- <image-path>` | Prepare potato image assets |
+| `npm run assets -- <image-path>` | Extract Classic, Sweet and Purple from three equal columns of a transparent image, left to right |
 
-Head direction, mouth movement, and long-running behavior are verified manually in a real Google Meet call. The browser tests cover both an unrestricted page and a page CSP that forbids WebAssembly. They use an AI-generated person who does not represent a real individual. Test screenshots are written to `test-results`, leaving published screenshots unchanged.
+Install the full Chromium build with `npx playwright install chromium` for extension tests.
+
+Head direction, mouth movement, and long-running behavior are verified manually in a real Google Meet call. The browser tests cover both an unrestricted page and a page CSP that forbids WebAssembly. They use synthetic portraits to exercise the actual face model and check the drawn expressions. A quick blink can fall between detections, especially with several cameras active. Test screenshots are written to `test-results`, leaving published screenshots unchanged.
 
 ## Project structure
 

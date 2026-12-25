@@ -1,32 +1,15 @@
-import { clamp } from "./geometry";
+import { drawCharacter, loadAssets, type Assets } from "./character";
 import type { OverlayPose, PotatoVariant } from "./types";
-
-interface Assets {
-  bodies: Record<PotatoVariant, HTMLImageElement>;
-  sunglasses: HTMLImageElement;
-  mouthClosed: HTMLImageElement;
-  mouthOpen: HTMLImageElement;
-}
-
-const BODY_PATHS: Record<PotatoVariant, string> = {
-  classic: "potato/potato-body.png",
-  sweet: "potato/potato-body-sweet.png",
-  purple: "potato/potato-body-purple.png"
-};
-
-function loadImage(path: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.addEventListener("load", () => resolve(image), { once: true });
-    image.addEventListener("error", () => reject(new Error(`Could not load asset: ${path}`)), { once: true });
-    image.src = chrome.runtime.getURL(path);
-  });
-}
 
 export class PotatoRenderer {
   private variant: PotatoVariant;
   private sunglassesEnabled: boolean;
   private renderCount = 0;
+  private drawnCount = 0;
+
+  get potatoCount(): number {
+    return this.drawnCount;
+  }
 
   private constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -55,19 +38,12 @@ export class PotatoRenderer {
     });
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Could not create the rendering canvas.");
-    const [classic, sweet, purple, sunglasses, mouthClosed, mouthOpen] = await Promise.all([
-      loadImage(BODY_PATHS.classic),
-      loadImage(BODY_PATHS.sweet),
-      loadImage(BODY_PATHS.purple),
-      loadImage("potato/sunglasses.png"),
-      loadImage("potato/mouth-closed.png"),
-      loadImage("potato/mouth-open.png")
-    ]);
+    const assets = await loadAssets();
     (document.body ?? document.documentElement).append(canvas);
     const renderer = new PotatoRenderer(
       canvas,
       context,
-      { bodies: { classic, sweet, purple }, sunglasses, mouthClosed, mouthOpen },
+      assets,
       variant,
       sunglassesEnabled
     );
@@ -103,13 +79,14 @@ export class PotatoRenderer {
       if (pose.isStatic) staticCount += 1;
       if (pose.mouthOpen) openMouthCount += 1;
     }
+    for (const pose of poses) this.drawPotato(pose);
+    this.drawnCount = poses.length;
     this.renderCount += 1;
     this.canvas.dataset.potatoCount = String(poses.length);
     this.canvas.dataset.staticCount = String(staticCount);
     this.canvas.dataset.openMouthCount = String(openMouthCount);
     this.canvas.dataset.sunglassesCount = String(this.sunglassesEnabled ? poses.length : 0);
     this.canvas.dataset.renderCount = String(this.renderCount);
-    for (const pose of poses) this.drawPotato(pose);
   }
 
   private drawPotato(pose: OverlayPose): void {
@@ -127,47 +104,7 @@ export class PotatoRenderer {
       visibleBottomPadding
     );
     context.clip();
-    context.translate(pose.x, pose.y);
-    context.rotate((clamp(pose.roll, -25, 25) * Math.PI) / 180);
-
-    const yawRatio = clamp(pose.yaw / 35, -1, 1);
-    const pitchRatio = clamp(pose.pitch / 25, -1, 1);
-    const bodyScaleX = 1 - Math.abs(yawRatio) * 0.1;
-    context.save();
-    context.scale(bodyScaleX, 1);
-    context.drawImage(this.assets.bodies[this.variant], -pose.width / 2, -pose.height / 2, pose.width, pose.height);
-    context.restore();
-
-    const featureX = yawRatio * pose.width * 0.1;
-    const featureY = pitchRatio * pose.height * 0.06;
-    if (this.sunglassesEnabled) {
-      const sunglassesWidth = pose.width * 0.68;
-      const sunglassesAspect = this.assets.sunglasses.naturalHeight / Math.max(1, this.assets.sunglasses.naturalWidth);
-      const sunglassesHeight = sunglassesWidth * sunglassesAspect;
-      const sunglassesY = -pose.height * 0.13 + featureY * 0.75;
-      context.save();
-      context.scale(bodyScaleX, 1);
-      context.drawImage(
-        this.assets.sunglasses,
-        featureX / bodyScaleX - sunglassesWidth / 2,
-        sunglassesY - sunglassesHeight / 2,
-        sunglassesWidth,
-        sunglassesHeight
-      );
-      context.restore();
-    }
-    const mouth = pose.mouthOpen ? this.assets.mouthOpen : this.assets.mouthClosed;
-    const mouthWidth = pose.width * (pose.mouthOpen ? 0.34 : 0.3);
-    const aspect = mouth.naturalHeight / Math.max(1, mouth.naturalWidth);
-    const mouthHeight = mouthWidth * aspect;
-    const mouthY = pose.height * 0.2 + featureY;
-    context.drawImage(
-      mouth,
-      featureX - mouthWidth / 2,
-      mouthY - mouthHeight / 2,
-      mouthWidth,
-      mouthHeight
-    );
+    drawCharacter(context, this.assets, this.variant, this.sunglassesEnabled, pose);
     context.restore();
   }
 

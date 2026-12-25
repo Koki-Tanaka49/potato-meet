@@ -1,5 +1,5 @@
 import { FaceLandmarker, type NormalizedLandmark } from "@mediapipe/tasks-vision";
-import { estimateHeadMotion } from "./motion";
+import { estimateHeadMotion, expressionScores } from "./motion";
 import type { DetectionOutcome } from "./face-tracker";
 import type { NormalizedFaceBox } from "./types";
 
@@ -79,10 +79,8 @@ function detect(message: DetectMessage): DetectionOutcome {
       readable: true,
       observations: result.faceLandmarks.map((landmarks, index) => ({
         box: landmarksToBox(landmarks),
-        jawOpen: result.faceBlendshapes[index]?.categories.find(
-          (category) => category.categoryName === "jawOpen"
-        )?.score ?? 0,
-        ...estimateHeadMotion(landmarks)
+        ...expressionScores(result.faceBlendshapes[index]?.categories),
+        ...estimateHeadMotion(landmarks, message.frame.width, message.frame.height)
       }))
     };
   } catch {

@@ -1,162 +1,173 @@
-import { sendToTab } from "./connection";
 import {
+  DEFAULT_VARIANT,
   isPotatoVariant,
   type ExtensionMessage,
   type ExtensionStateResponse,
   type PotatoVariant
 } from "../types";
+import { sendToTab } from "./connection";
+import { updatePreview } from "./preview";
 
-const toggleElement = document.querySelector<HTMLInputElement>("#potato-toggle");
-const stateLabelElement = document.querySelector<HTMLElement>("#state-label");
-const sunglassesToggleElement = document.querySelector<HTMLInputElement>("#sunglasses-toggle");
-const sunglassesStateElement = document.querySelector<HTMLElement>("#sunglasses-state");
-const previewElement = document.querySelector<HTMLElement>("#selection-preview");
-const previewBodyElement = document.querySelector<HTMLImageElement>("#preview-body");
-const previewSunglassesElement = document.querySelector<HTMLImageElement>("#preview-sunglasses");
-const selectionSummaryElement = document.querySelector<HTMLElement>("#selection-summary");
-const connectionNoticeElement = document.querySelector<HTMLElement>("#connection-notice");
-const variantElements = [...document.querySelectorAll<HTMLInputElement>("input[name='potato-variant']")];
-
-if (
-  !toggleElement || !stateLabelElement || !sunglassesToggleElement || !sunglassesStateElement ||
-  !previewElement || !previewBodyElement ||
-  !previewSunglassesElement || !selectionSummaryElement || !connectionNoticeElement
-) {
-  throw new Error("Could not initialize the popup.");
-}
-
-const toggle: HTMLInputElement = toggleElement;
-const stateLabel: HTMLElement = stateLabelElement;
-const sunglassesToggle: HTMLInputElement = sunglassesToggleElement;
-const sunglassesState: HTMLElement = sunglassesStateElement;
-const preview: HTMLElement = previewElement;
-const previewBody: HTMLImageElement = previewBodyElement;
-const previewSunglasses: HTMLImageElement = previewSunglassesElement;
-const selectionSummary: HTMLElement = selectionSummaryElement;
-const connectionNotice: HTMLElement = connectionNoticeElement;
+const toggle = document.querySelector<HTMLInputElement>("#potato-toggle")!;
+const idleNote = document.querySelector<HTMLElement>("#idle-note")!;
+const connectionNotice = document.querySelector<HTMLElement>("#connection-notice")!;
 const trackingStatus = document.querySelector<HTMLElement>("#tracking-status")!;
-let changingEnabled = false;
-let actionRevision = 0;
-let storedSunglassesEnabled = false;
-let selectedVariant: PotatoVariant = "classic";
+const variants = document.querySelector<HTMLFieldSetElement>("#variants")!;
+const variantInputs = variants.querySelectorAll<HTMLInputElement>("input[name='potato-variant']");
+const sunglasses = document.querySelector<HTMLInputElement>("#sunglasses-toggle")!;
+const preview = document.querySelector<HTMLCanvasElement>("#selection-preview")!;
+const summary = document.querySelector<HTMLElement>("#selection-summary")!;
+const preferencesError = document.querySelector<HTMLElement>("#preferences-error")!;
 
-const VARIANT_DETAILS: Record<PotatoVariant, { label: string; path: string }> = {
-  classic: { label: "Classic potato", path: "potato/potato-body.png" },
-  sweet: { label: "Sweet potato", path: "potato/potato-body-sweet.png" },
-  purple: { label: "Purple potato", path: "potato/potato-body-purple.png" }
+const labels: Record<PotatoVariant, string> = {
+  sprout: "Sprout",
+  classic: "Classic potato",
+  sweet: "Sweet potato",
+  purple: "Purple potato"
 };
 
-async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
-  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-  return tabs[0];
+interface Preferences {
+  potatoVariant: PotatoVariant;
+  sunglassesEnabled: boolean;
 }
 
-async function send(message: ExtensionMessage, reconnect = false): Promise<ExtensionStateResponse | null> {
-  return sendToTab(await activeTab(), message, reconnect);
+let preferences: Preferences | undefined;
+let changesDuringRead: Partial<Preferences> | undefined;
+
+function showMessage(element: HTMLElement, message: string): void {
+  if (element.textContent !== message) element.textContent = message;
+  element.hidden = !message;
 }
 
-function selectVariant(variant: PotatoVariant): void {
-  selectedVariant = variant;
-  for (const input of variantElements) input.checked = input.value === variant;
-  updatePreview();
+function renderPreferences({ potatoVariant, sunglassesEnabled }: Preferences): void {
+  for (const input of variantInputs) input.checked = input.value === potatoVariant;
+  sunglasses.checked = sunglassesEnabled;
+  const name = labels[potatoVariant] + (sunglassesEnabled ? " + sunglasses" : "");
+  summary.textContent = name;
+  preview.setAttribute("aria-label", name);
+  preview.dataset.variant = potatoVariant;
+  updatePreview(potatoVariant, sunglassesEnabled);
 }
 
-function updatePreview(): void {
-  const selected = VARIANT_DETAILS[selectedVariant];
-  previewBody.src = chrome.runtime.getURL(selected.path);
-  previewSunglasses.hidden = !storedSunglassesEnabled;
-  preview.dataset.variant = selectedVariant;
-  const summary = storedSunglassesEnabled
-    ? `${selected.label} + sunglasses`
-    : selected.label;
-  selectionSummary.textContent = summary;
-  preview.setAttribute("aria-label", summary);
+async function readPreferences(): Promise<void> {
+  if (changesDuringRead) return;
+  changesDuringRead = {};
+  variants.disabled = sunglasses.disabled = true;
+  try {
+    const stored = await chrome.storage.local.get(["potatoVariant", "sunglassesEnabled"]);
+    // A newer change may apply to just one of the two settings.
+    preferences = {
+      potatoVariant: isPotatoVariant(stored.potatoVariant) ? stored.potatoVariant : DEFAULT_VARIANT,
+      sunglassesEnabled: stored.sunglassesEnabled === true,
+      ...changesDuringRead
+    };
+  } catch {
+    preferences = undefined;
+    for (const input of variantInputs) input.checked = false;
+    sunglasses.checked = false;
+    preview.hidden = true;
+    document.getElementById("play-demo")!.hidden = true;
+    summary.textContent = "";
+    showMessage(preferencesError, "Could not load your style. Reopen Potato Meet to retry.");
+    return;
+  } finally {
+    changesDuringRead = undefined;
+  }
+  variants.disabled = sunglasses.disabled = false;
+  renderPreferences(preferences);
 }
 
-function render(response: ExtensionStateResponse | null): void {
-  const availableHere = Boolean(response?.available);
-  connectionNotice.hidden = response !== null;
-  toggle.disabled = !availableHere;
-  toggle.checked = Boolean(response?.enabled);
-  stateLabel.textContent = toggle.checked ? "On" : "Off";
-  if (response) storedSunglassesEnabled = response.sunglassesEnabled;
-  sunglassesToggle.checked = storedSunglassesEnabled;
-  sunglassesState.textContent = sunglassesToggle.checked ? "On" : "Off";
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || (!changes.potatoVariant && !changes.sunglassesEnabled)) return;
+  const patch: Partial<Preferences> = {};
+  if (changes.potatoVariant) {
+    const value = changes.potatoVariant.newValue;
+    patch.potatoVariant = isPotatoVariant(value) ? value : DEFAULT_VARIANT;
+  }
+  if (changes.sunglassesEnabled) patch.sunglassesEnabled = changes.sunglassesEnabled.newValue === true;
+  if (changesDuringRead) Object.assign(changesDuringRead, patch);
+  else if (preferences) renderPreferences(Object.assign(preferences, patch));
+});
 
-  trackingStatus.hidden = !response?.enabled && !response?.detectorError;
-  trackingStatus.textContent = response?.detectorError
-    ? `Face tracking failed: ${response.detectorError} Turn potatoes off and on to retry.`
-    : response?.trackedCount === 0
-      ? "No other participants’ videos found. Your own video is excluded."
-      : !response?.detectorReady
-        ? "Starting face tracking…"
-        : `Checking ${response.trackedCount} video(s) for faces. Potatoes appear after a face is detected.`;
-  if (response) selectVariant(response.variant);
-  updatePreview();
+async function savePreferences(patch: Partial<Preferences>): Promise<void> {
+  try {
+    // The popup and Meet both apply the confirmed change via storage.onChanged.
+    await chrome.storage.local.set(patch);
+    if (preferences) showMessage(preferencesError, "");
+  } catch {
+    showMessage(preferencesError, "Could not save your style. Please try again.");
+    await readPreferences();
+  }
 }
 
+for (const input of variantInputs) {
+  input.addEventListener("change", () => {
+    if (input.checked && isPotatoVariant(input.value)) void savePreferences({ potatoVariant: input.value });
+  });
+}
+
+sunglasses.addEventListener("change", () => {
+  void savePreferences({ sunglassesEnabled: sunglasses.checked });
+});
+
+function trackingMessage(state: ExtensionStateResponse): string {
+  if (state.detectorError) {
+    return state.enabled ? "Face tracking failed. Switch off and on to retry." : state.detectorError;
+  }
+  if (!state.enabled) return "";
+  if (!state.trackedCount) return "Waiting for other cameras";
+  if (!state.detectorReady) return "Starting face tracking…";
+  if (!state.potatoCount) return "Looking for faces…";
+  const { potatoCount, trackedCount, performanceMode } = state;
+  const mode = { full: "Standard", balanced: "Balanced", light: "Light" }[performanceMode];
+  const potatoes = potatoCount === 1 ? "1 potato" : `${potatoCount} potatoes`;
+  const videos = trackedCount === 1 ? "1 video" : `${trackedCount} videos`;
+  return `${potatoes} · ${videos} · ${mode}`;
+}
+
+function renderConnection(state: ExtensionStateResponse | null, unavailableMessage: string): void {
+  toggle.disabled = !state?.available;
+  toggle.checked = Boolean(state?.enabled);
+  idleNote.hidden = !state?.available || state.enabled || Boolean(state.detectorError);
+  showMessage(connectionNotice, state?.available ? "" : unavailableMessage);
+  showMessage(trackingStatus, state ? trackingMessage(state) : "");
+}
+
+let changingEnabled = false;
+let actionRevision = 0;
+
+async function requestState(message: ExtensionMessage, reconnect = false): Promise<void> {
+  const revision = actionRevision;
+  let tab: chrome.tabs.Tab | undefined;
+  try {
+    [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  } catch {
+    if (revision === actionRevision) renderConnection(null, "Could not check this tab. Reopen Potato Meet.");
+    return;
+  }
+  const state = await sendToTab(tab, message, reconnect);
+  if (revision !== actionRevision) return;
+  renderConnection(state, tab?.url?.startsWith("https://meet.google.com/")
+    ? "Could not connect. Check site access and reload Meet."
+    : "Open Google Meet to use this effect");
+}
+
+toggle.disabled = true;
 toggle.addEventListener("change", async () => {
-  actionRevision += 1;
+  actionRevision++;
   changingEnabled = true;
   toggle.disabled = true;
   try {
-    const response = await send({ type: "POTATO_SET_ENABLED", enabled: toggle.checked });
-    render(response);
+    await requestState({ type: "POTATO_SET_ENABLED", enabled: toggle.checked });
   } finally {
     changingEnabled = false;
   }
 });
 
-for (const input of variantElements) {
-  input.addEventListener("change", async () => {
-    if (!input.checked || !isPotatoVariant(input.value)) return;
-    const variant = input.value;
-    selectVariant(variant);
-    await chrome.storage.local.set({ potatoVariant: variant });
-    const response = await send({ type: "POTATO_SET_VARIANT", variant });
-    if (response) render(response);
-    else connectionNotice.hidden = false;
-  });
+async function poll(reconnect = false): Promise<void> {
+  if (!changingEnabled) await requestState({ type: "POTATO_GET_STATE" }, reconnect);
+  window.setTimeout(() => void poll(), 1_000);
 }
 
-sunglassesToggle.addEventListener("change", async () => {
-  storedSunglassesEnabled = sunglassesToggle.checked;
-  sunglassesState.textContent = storedSunglassesEnabled ? "On" : "Off";
-  updatePreview();
-  await chrome.storage.local.set({ sunglassesEnabled: storedSunglassesEnabled });
-  const response = await send({ type: "POTATO_SET_SUNGLASSES", enabled: storedSunglassesEnabled });
-  if (response) render(response);
-  else connectionNotice.hidden = false;
-});
-
-chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== "local") return;
-
-  const variant = changes.potatoVariant?.newValue;
-  if (isPotatoVariant(variant)) selectVariant(variant);
-
-  const sunglassesEnabled = changes.sunglassesEnabled?.newValue;
-  if (typeof sunglassesEnabled === "boolean") {
-    storedSunglassesEnabled = sunglassesEnabled;
-    sunglassesToggle.checked = sunglassesEnabled;
-    sunglassesState.textContent = sunglassesEnabled ? "On" : "Off";
-    updatePreview();
-  }
-});
-
-void (async () => {
-  const stored = await chrome.storage.local.get(["potatoVariant", "sunglassesEnabled"]);
-  if (isPotatoVariant(stored.potatoVariant)) selectVariant(stored.potatoVariant);
-  if (typeof stored.sunglassesEnabled === "boolean") storedSunglassesEnabled = stored.sunglassesEnabled;
-  const revision = actionRevision;
-  const response = await send({ type: "POTATO_GET_STATE" }, true);
-  if (revision === actionRevision && !changingEnabled) render(response);
-})();
-
-// Initialization completes after the toggle response; keep the open popup current.
-window.setInterval(async () => {
-  if (changingEnabled) return;
-  const revision = actionRevision;
-  const response = await send({ type: "POTATO_GET_STATE" });
-  if (!changingEnabled && revision === actionRevision) render(response);
-}, 1_000);
+void readPreferences();
+void poll(true);

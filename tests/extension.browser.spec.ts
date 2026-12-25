@@ -70,8 +70,8 @@ async function checkExpressions(page: Page, worker: Worker): Promise<void> {
     return { width: right - left + 1, height: bottom - top + 1 };
   }
 
-  const eye = () => inkExtent(175, 192, 50, 54);
-  const mouth = () => inkExtent(215, 240, 85, 90);
+  const eye = () => inkExtent(202, 183, 50, 54);
+  const mouth = () => inkExtent(215, 247, 85, 83);
   const change = (index: number) => page.locator("video").evaluate((video, i) => {
     video.dataset.expression = String(i);
   }, index);

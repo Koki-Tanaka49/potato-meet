@@ -9,7 +9,7 @@ Potato Meet is a Chrome extension that overlays animated potatoes on other parti
 - Shows potatoes only on confirmed camera faces, excluding your own video and screen shares
 - Offers four styles: Sprout, Classic, Sweet and Purple
 - Adds optional frameless sunglasses as a separate layer
-- Follows head movement and varies the mouth shape as people talk or smile. Sprout also blinks, raises its cheeks and sways its leaves when a head tilts
+- Follows head movement and varies the mouth shape as people talk or smile. Sprout also blinks and sways its leaves when a head tilts
 - Detects up to 4 faces per camera across up to 8 visible remote camera tiles
 - Automatically adjusts processing load based on the number of participants
 - Lets you preview motion and switch styles without joining a call or accessing a camera

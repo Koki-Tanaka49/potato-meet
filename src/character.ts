@@ -18,11 +18,11 @@ async function loadImage(path: string): Promise<HTMLImageElement> {
 
 export async function loadAssets(): Promise<Assets> {
   const [sprout, classic, sweet, purple, leaves, sunglasses, mouthClosed, mouthOpen] = await Promise.all([
-    loadImage("sprout.svg"),
+    loadImage("sprout.png"),
     loadImage("potato-body.png"),
     loadImage("potato-body-sweet.png"),
     loadImage("potato-body-purple.png"),
-    loadImage("leaves.svg"),
+    loadImage("leaves.png"),
     loadImage("sunglasses.png"),
     loadImage("mouth-closed.png"),
     loadImage("mouth-open.png")
@@ -35,62 +35,40 @@ function drawCentered(ctx: CanvasRenderingContext2D, image: HTMLImageElement, wi
   ctx.drawImage(image, -width / 2, y - height / 2, width, height);
 }
 
-// Coordinates follow the 240 × 254 viewBox of the sprout illustration.
+// Coordinates follow the 240 × 254 design grid of the Sprout layers.
 function drawSproutFace(ctx: CanvasRenderingContext2D, motion: FaceMotion, glasses: HTMLImageElement | null): void {
   const { smile, blink, aperture } = motion;
-  const ink = "#492513";
-  ctx.strokeStyle = ink;
-  ctx.lineCap = "round";
-  for (const side of [-1, 1]) {
-    ctx.fillStyle = smile > 0.65 ? "#ff8165" : "#ff9769";
-    ctx.beginPath();
-    ctx.ellipse(side * 65, 42 - smile * 7, 14 + smile * 5, 8 + smile * 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (glasses) continue;
-    const x = side * 44;
-    const y = 19 - smile * 4;
-    const eyeHeight = (14 + aperture * 2) * (1 - blink) * (1 - smile * smile);
-    if (eyeHeight < 4) {
-      // Raised arcs for a grin, relaxed lids when the eyes close.
-      ctx.lineWidth = 6;
+  ctx.fillStyle = ctx.strokeStyle = "#392012";
+  if (glasses) {
+    drawCentered(ctx, glasses, 161, 6 - smile * 4);
+  } else {
+    // A blink flattens the capsules into short horizontal lids.
+    const width = 15 + blink * 4;
+    const height = 7 + (1 - blink) * (29 - smile * 8 + aperture * 3);
+    const y = 7 + blink * 5 - smile * 2;
+    for (const x of [-24, 24]) {
       ctx.beginPath();
-      ctx.moveTo(x - 11, y);
-      ctx.quadraticCurveTo(x, y + 8 * blink - 16 * smile, x + 11, y);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = ink;
-      ctx.beginPath();
-      ctx.ellipse(x, y, 10.5, eyeHeight, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#fffcf1";
-      ctx.beginPath();
-      ctx.arc(x - 3, y - eyeHeight * 0.35, Math.min(3.7, eyeHeight * 0.33), 0, Math.PI * 2);
+      ctx.roundRect(x - width / 2, y - height / 2, width, height, Math.min(width, height) / 2);
       ctx.fill();
     }
   }
-  if (glasses) drawCentered(ctx, glasses, 161, 6 - smile * 4);
 
-  const halfWidth = 14 + smile * 14;
-  const top = (glasses ? 42 : 39) - smile * 6;
-  ctx.lineWidth = 5;
+  const halfWidth = 14 + smile * 13;
+  const top = 45 - smile * 5;
+  const curve = 8 + smile * 11;
+  ctx.lineWidth = 10;
+  ctx.lineCap = ctx.lineJoin = "round";
   ctx.beginPath();
   ctx.moveTo(-halfWidth, top);
+  ctx.quadraticCurveTo(0, top + curve - aperture * 12, halfWidth, top);
   if (aperture > 0) {
-    const depth = 9 + aperture * 29;
-    ctx.quadraticCurveTo(0, top + smile * 8 - aperture * 8, halfWidth, top);
-    ctx.bezierCurveTo(halfWidth, top + depth * 1.32, -halfWidth, top + depth * 1.32, -halfWidth, top);
+    const bottom = top + (curve + aperture * 56) * 2 / 3;
+    const side = halfWidth * (1 + 2 * aperture) / 3;
+    ctx.bezierCurveTo(side, bottom, -side, bottom, -halfWidth, top);
     ctx.closePath();
-    ctx.fillStyle = ink;
     ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#ff8c8b";
-    ctx.beginPath();
-    ctx.ellipse(0, top + depth * 0.76, halfWidth * 0.55, depth * 0.21, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.quadraticCurveTo(0, top + 10 + smile * 17, halfWidth, top);
-    ctx.stroke();
   }
+  ctx.stroke();
 }
 
 export function drawCharacter(
@@ -109,7 +87,7 @@ export function drawCharacter(
   ctx.rotate(clamp(pose.roll, -25, 25) * Math.PI / 180);
   ctx.scale(bodyScale, 1);
   if (variant === "sprout") {
-    // The stem meets the body at (120, 57) in both SVG layers.
+    // The stem meets the body at (120, 57) in both layers.
     const rootY = height * (57 / 254 - 0.5);
     ctx.save();
     ctx.translate(0, rootY);

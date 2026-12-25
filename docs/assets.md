@@ -10,9 +10,9 @@
 
 ## Sproutとプレビューの背景
 
-- 本体と芽はこのプロジェクト用にSVGで描いたオリジナル素材です。両方の基準点を揃えて、傾きに応じて芽を回転させます。
-- `public/potato/sprout.svg`、`public/potato/leaves.svg`、`public/popup/field.svg` を使用します。
-- Sproutの目、頬と口は `src/character.ts` でCanvasに描画します。
+- 本体と芽は画像生成で作成し、別々の720×762の透過PNGに切り出しました。両方の基準点を (360, 171) に揃えて、傾きに応じて芽を回転させます。
+- `public/potato/sprout.png`、`public/potato/leaves.png`、`public/popup/field.svg` を使用します。
+- Sproutの目と口は `src/character.ts` でCanvasに描画します。
 
 ## ブラウザ試験用の顔画像
 

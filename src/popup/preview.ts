@@ -4,8 +4,8 @@ import { DEFAULT_VARIANT, isPotatoVariant, type FaceMotion, type PotatoVariant }
 const canvas = document.querySelector<HTMLCanvasElement>("#selection-preview")!;
 const play = document.querySelector<HTMLButtonElement>("#play-demo")!;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const idle = { roll: 0, yaw: 0, pitch: 0, sway: 0, aperture: 0.55, smile: 0.45, blink: 0 };
-const sproutIdle = { ...idle, aperture: 0, smile: 0 };
+const idle = { roll: 0, yaw: 0, pitch: 0, sway: 0, aperture: 0, smile: 0, blink: 0 };
+const demoAperture = 0.55;
 let assets: Assets;
 let variant: PotatoVariant = DEFAULT_VARIANT;
 let sunglasses = false;
@@ -17,7 +17,7 @@ function paint(
 ): void {
   const ctx = target.getContext("2d");
   if (!ctx) throw new Error("Canvas is unavailable");
-  const motion = { ...(style === "sprout" ? sproutIdle : idle), ...pose };
+  const motion = { ...idle, ...pose };
   const body = assets.bodies[style];
   const thumbnail = target !== canvas;
   const height = thumbnail ? 92 : 292;
@@ -63,13 +63,12 @@ play.addEventListener("click", () => {
     const turn = reducedMotion.matches ? 0 : Math.sin(phase);
     const tilt = reducedMotion.matches ? 0 : Math.sin(phase * 2);
     const grin = Math.max(0, 1 - Math.abs(t - 0.7) * 5);
-    const base = variant === "sprout" ? sproutIdle : idle;
-    const openness = variant === "sprout" ? -Math.cos(phase * 4) : Math.cos(phase * 4);
+    const openness = -Math.cos(phase * 4);
     paint(canvas, variant, sunglasses, {
       yaw: turn * 28, roll: turn * 14, pitch: tilt * 18, sway: tilt * 11,
-      smile: base.smile + grin * (1 - base.smile),
+      smile: grin,
       blink: Math.max(0, 1 - Math.abs(t - 0.22) * 13),
-      aperture: Math.max(0, openness * idle.aperture + 0.4 * Math.sin(phase * 1.5))
+      aperture: Math.max(0, openness * demoAperture + 0.4 * Math.sin(phase * 1.5))
     });
     requestAnimationFrame(animate);
   }

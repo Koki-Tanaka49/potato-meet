@@ -55,47 +55,60 @@ async function checkExpressions(page: Page, worker: Worker): Promise<void> {
   await expect(overlay).toHaveAttribute("data-potato-count", "1", { timeout: 10_000 });
 
   // The left eye and mouth each stay inside a fixed region in these aligned portraits.
-  async function inkExtent(x: number, y: number, width: number, height: number) {
+  async function inkExtent(color: readonly number[], x: number, y: number, width: number, height: number) {
     const area = await page.screenshot({ clip: { x, y, width, height } });
     const rgb = await sharp(area).removeAlpha().raw().toBuffer();
     let left = width, right = -1, top = height, bottom = -1;
     for (let i = 0; i < width * height; i++) {
-      if (rgb[i * 3]! > 100) continue;
+      // Match the drawn face, excluding dimples and antialiased edges.
+      if (color.some((channel, j) => Math.abs(rgb[i * 3 + j]! - channel) > 4)) continue;
       left = Math.min(left, i % width);
       right = Math.max(right, i % width);
       top = Math.min(top, Math.floor(i / width));
       bottom = Math.max(bottom, Math.floor(i / width));
     }
-    expect(right, "The sampled feature should contain visible ink").toBeGreaterThanOrEqual(0);
+    if (right < 0) return { width: 0, height: 0 };
     return { width: right - left + 1, height: bottom - top + 1 };
   }
 
-  const eye = () => inkExtent(202, 183, 50, 54);
-  const mouth = () => inkExtent(215, 247, 85, 83);
   const change = (index: number) => page.locator("video").evaluate((video, i) => {
     video.dataset.expression = String(i);
   }, index);
-  expect((await eye()).height).toBeGreaterThan(28);
-  const neutralWidth = (await mouth()).width;
-  expect(neutralWidth).toBeGreaterThan(25);
-  expect(neutralWidth).toBeLessThan(55);
-  await change(1); // A grin widens the mouth even below the jaw-open threshold.
-  await expect.poll(async () => (await mouth()).width).toBeGreaterThan(65);
-  await expect(overlay).toHaveAttribute("data-open-mouth-count", "0");
-  await change(2);
-  await expect.poll(async () => {
-    const { width } = await mouth();
-    return width > 25 && width < 55;
-  }).toBe(true);
-  await expect.poll(async () => {
-    const { height } = await eye();
-    return height > 5 && height < 18;
-  }).toBe(true);
-  await change(3);
-  await expect.poll(async () => (await mouth()).height).toBeGreaterThan(50);
-  await expect(overlay).toHaveAttribute("data-open-mouth-count", "1");
-  await change(0);
-  await expect(overlay).toHaveAttribute("data-open-mouth-count", "0");
+  const colors = {
+    sprout: [57, 32, 18],
+    classic: [50, 25, 12],
+    sweet: [255, 241, 198],
+    purple: [246, 231, 255]
+  };
+  for (const [variant, color] of Object.entries(colors)) {
+    await worker.evaluate(potatoVariant => chrome.storage.local.set({ potatoVariant }), variant);
+    await expect(overlay).toHaveAttribute("data-potato-variant", variant);
+    // Sprout reserves space for leaves, so its face is smaller in the same tile.
+    const sprout = variant === "sprout";
+    const eye = () => sprout ? inkExtent(color, 202, 183, 50, 54) : inkExtent(color, 195, 166, 50, 80);
+    const mouth = () => sprout ? inkExtent(color, 215, 247, 85, 83) : inkExtent(color, 195, 248, 124, 102);
+    const neutral = async () => {
+      const { width } = await mouth();
+      return sprout ? width > 25 && width < 55 : width > 45 && width < 70;
+    };
+
+    await expect.poll(async () => (await eye()).height).toBeGreaterThan(sprout ? 28 : 40);
+    await expect.poll(neutral).toBe(true);
+    await change(1); // A grin widens the mouth even below the jaw-open threshold.
+    await expect.poll(async () => (await mouth()).width).toBeGreaterThan(sprout ? 65 : 85);
+    await expect(overlay).toHaveAttribute("data-open-mouth-count", "0");
+    await change(2);
+    await expect.poll(neutral).toBe(true);
+    await expect.poll(async () => {
+      const { height } = await eye();
+      return height > 5 && height < 18;
+    }).toBe(true);
+    await change(3);
+    await expect.poll(async () => (await mouth()).height).toBeGreaterThan(sprout ? 50 : 60);
+    await expect(overlay).toHaveAttribute("data-open-mouth-count", "1");
+    await change(0);
+    await expect(overlay).toHaveAttribute("data-open-mouth-count", "0");
+  }
   await sendToMeet(worker, false);
 }
 
@@ -120,7 +133,8 @@ test(`模擬Meetで相手だけに表示し、ON/OFFを繰り返せる (${mode})
   const externalRequests: string[] = [];
   const browserErrors: string[] = [];
   const context = await chromium.launchPersistentContext(userDataDir, {
-    headless: false,
+    channel: "chromium",
+    headless: true,
     args: [
       `--disable-extensions-except=${extensionPath}`,
       `--load-extension=${extensionPath}`,
@@ -332,11 +346,11 @@ test(`模擬Meetで相手だけに表示し、ON/OFFを繰り返せる (${mode})
     await expect(effect).toBeDisabled();
     expect(await fits()).toBe(true);
 
-    // Sample the skin and a lens in the actual preview, independent of the selected radio.
+    // Sample the cheek and outer lens away from the eyes and mouth on the 752 × 436 canvas.
     const colors = () => preview.evaluate((canvas: HTMLCanvasElement) => {
       const ctx = canvas.getContext("2d")!;
-      const [r, g, b, a] = ctx.getImageData(canvas.width / 2, canvas.height * 0.55, 1, 1).data;
-      const [lens] = ctx.getImageData(canvas.width * 0.47, canvas.height * 0.46, 1, 1).data;
+      const [r, g, b, a] = ctx.getImageData(346, 265, 1, 1).data;
+      const [lens] = ctx.getImageData(340, 225, 1, 1).data;
       // The shaded PNGs have partially transparent interiors (alpha 253).
       return { skin: a! > 245, red: r! - b! > 60, purple: b! - g! > 45, lens: lens! < 70 };
     });

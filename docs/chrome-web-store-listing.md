@@ -58,7 +58,7 @@ The current manifest description is also within the 132-character limit, but cha
 ```text
 Potato Meet adds animated potato images over the faces of other participants visible in your Google Meet call.
 
-Open the extension popup in a Google Meet tab and turn on “Show potatoes.” The extension detects visible camera faces, follows face position and direction, and reacts to mouth movements and smiles. Sprout also blinks and its leaves sway as the head tilts. You can choose from four potato styles and add sunglasses. The effect appears only in your browser. It does not alter the camera video you send or what other participants see.
+Open the extension popup in a Google Meet tab and turn on “Show potatoes.” The extension detects visible camera faces, follows face position and direction, and reacts to mouth movements and smiles. All four styles blink. Sprout’s leaves sway as the head tilts. You can choose from four potato styles and add sunglasses. The effect appears only in your browser. It does not alter the camera video you send or what other participants see.
 
 Privacy by design
 • Video frames are processed in your browser for the overlay feature.
@@ -83,7 +83,7 @@ Google Meet™ is a trademark of Google LLC. This extension is an independent pr
 ```text
 Potato Meet（ポテトミート）は、Google Meetで表示中の相手参加者の顔に、動きに追従するポテト画像を重ねるChrome拡張機能です。
 
-Google Meetのタブで拡張機能のポップアップを開き、「Show potatoes」をONにすると使えます。表示中のカメラ映像から顔の位置と向きを推定し、口の開き具合や口角の動きに反応します。Sproutはまばたきに連動し、首を傾けると芽が揺れます。4種類のポテトとサングラスを選べます。表示は自分のブラウザ内だけで行われ、相手へ送るカメラ映像や他の参加者が見る画面は変わりません。
+Google Meetのタブで拡張機能のポップアップを開き、「Show potatoes」をONにすると使えます。表示中のカメラ映像から顔の位置と向きを推定し、口の開き具合や口角の動きに反応します。4種類ともまばたきに連動し、Sproutは首を傾けると芽が揺れます。4種類のポテトとサングラスを選べます。表示は自分のブラウザ内だけで行われ、相手へ送るカメラ映像や他の参加者が見る画面は変わりません。
 
 プライバシーへの配慮
 ・映像フレームはポテト表示のためにブラウザ内で処理します。

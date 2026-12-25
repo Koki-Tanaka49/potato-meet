@@ -5,8 +5,6 @@ export interface Assets {
   bodies: Record<PotatoVariant, HTMLImageElement>;
   leaves: HTMLImageElement;
   sunglasses: HTMLImageElement;
-  mouthClosed: HTMLImageElement;
-  mouthOpen: HTMLImageElement;
 }
 
 async function loadImage(path: string): Promise<HTMLImageElement> {
@@ -17,30 +15,31 @@ async function loadImage(path: string): Promise<HTMLImageElement> {
 }
 
 export async function loadAssets(): Promise<Assets> {
-  const [sprout, classic, sweet, purple, leaves, sunglasses, mouthClosed, mouthOpen] = await Promise.all([
+  const [sprout, classic, sweet, purple, leaves, sunglasses] = await Promise.all([
     loadImage("sprout.png"),
     loadImage("potato-body.png"),
     loadImage("potato-body-sweet.png"),
     loadImage("potato-body-purple.png"),
     loadImage("leaves.png"),
-    loadImage("sunglasses.png"),
-    loadImage("mouth-closed.png"),
-    loadImage("mouth-open.png")
+    loadImage("sunglasses.png")
   ]);
-  return { bodies: { sprout, classic, sweet, purple }, leaves, sunglasses, mouthClosed, mouthOpen };
+  return { bodies: { sprout, classic, sweet, purple }, leaves, sunglasses };
 }
 
-function drawCentered(ctx: CanvasRenderingContext2D, image: HTMLImageElement, width: number, y: number, scaleY = 1): void {
-  const height = width * image.naturalHeight / image.naturalWidth * scaleY;
-  ctx.drawImage(image, -width / 2, y - height / 2, width, height);
-}
+const faceColors: Record<PotatoVariant, string> = {
+  sprout: "#392012",
+  classic: "#32190c",
+  sweet: "#fff1c6",
+  purple: "#f6e7ff"
+};
 
-// Coordinates follow the 240 × 254 design grid of the Sprout layers.
-function drawSproutFace(ctx: CanvasRenderingContext2D, motion: FaceMotion, glasses: HTMLImageElement | null): void {
+function drawFace(ctx: CanvasRenderingContext2D, motion: FaceMotion, color: string, glasses: HTMLImageElement | null): void {
   const { smile, blink, aperture } = motion;
-  ctx.fillStyle = ctx.strokeStyle = "#392012";
+  ctx.fillStyle = ctx.strokeStyle = color;
   if (glasses) {
-    drawCentered(ctx, glasses, 161, 6 - smile * 4);
+    const width = 161;
+    const height = width * glasses.naturalHeight / glasses.naturalWidth;
+    ctx.drawImage(glasses, -width / 2, 6 - smile * 4 - height / 2, width, height);
   } else {
     // A blink flattens the capsules into short horizontal lids.
     const width = 15 + blink * 4;
@@ -99,16 +98,12 @@ export function drawCharacter(
   ctx.translate(yaw * width * 0.1 / bodyScale, pitch * height * 0.06);
   if (variant === "sprout") {
     ctx.scale(width / 240, height / 254);
-    drawSproutFace(ctx, pose, sunglasses ? assets.sunglasses : null);
   } else {
-    if (sunglasses) drawCentered(ctx, assets.sunglasses, width * 0.68, -height * (0.13 + pitch * 0.015));
-    ctx.scale(1 / bodyScale, 1);
-    const mouthWidth = width * (0.27 + pose.smile * 0.08 + pose.aperture * 0.03);
-    if (pose.aperture > 0) {
-      drawCentered(ctx, assets.mouthOpen, mouthWidth, height * 0.2, 0.38 + pose.aperture * 0.72);
-    } else {
-      drawCentered(ctx, assets.mouthClosed, mouthWidth, height * 0.2);
-    }
+    // Center the face on the tuber and keep the eyes proportional on tall varieties.
+    const scale = Math.min(width / 208, height / 254);
+    ctx.scale(scale, scale);
+    ctx.translate(0, -25);
   }
+  drawFace(ctx, pose, faceColors[variant], sunglasses ? assets.sunglasses : null);
   ctx.restore();
 }

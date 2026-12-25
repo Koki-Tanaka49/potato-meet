@@ -9,7 +9,7 @@ Potato Meet is a Chrome extension that overlays animated potatoes on other parti
 - Shows potatoes only on confirmed camera faces, excluding your own video and screen shares
 - Offers four styles: Sprout, Classic, Sweet and Purple
 - Adds optional frameless sunglasses as a separate layer
-- Follows head movement and varies the mouth shape as people talk or smile. Sprout also blinks and sways its leaves when a head tilts
+- Follows head movement and varies the mouth shape as people talk or smile. All four styles blink, and Sprout’s leaves sway when a head tilts
 - Detects up to 4 faces per camera across up to 8 visible remote camera tiles
 - Automatically adjusts processing load based on the number of participants
 - Lets you preview motion and switch styles without joining a call or accessing a camera
@@ -50,9 +50,11 @@ Version 0.3.6 supports multiple faces in one camera tile. Frames from different 
 | Command | Purpose |
 |---|---|
 | `npm run check` | Run type checking, unit tests, and the production build |
-| `npm run test:browser` | Load the extension in Chrome and run the browser test |
+| `npm run test:browser` | Run extension tests in headless Chromium with an isolated temporary profile |
 | `npm run model` | Download and verify the face-detection model |
-| `npm run assets -- <image-path>` | Prepare potato image assets |
+| `npm run assets -- <image-path>` | Extract Classic, Sweet and Purple from three equal columns of a transparent image, left to right |
+
+Install the full Chromium build with `npx playwright install chromium` for extension tests.
 
 Head direction, mouth movement, and long-running behavior are verified manually in a real Google Meet call. The browser tests cover both an unrestricted page and a page CSP that forbids WebAssembly. They use synthetic portraits to exercise the actual face model and check the drawn expressions. A quick blink can fall between detections, especially with several cameras active. Test screenshots are written to `test-results`, leaving published screenshots unchanged.
 

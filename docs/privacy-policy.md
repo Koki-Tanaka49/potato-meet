@@ -5,9 +5,9 @@ title: Potato Meet Privacy Policy / プライバシーポリシー
 
 # Potato Meet Privacy Policy / プライバシーポリシー
 
-> This policy describes Potato Meet version 0.3.5. It is not legal advice.
+> Draft update for Potato Meet 0.4.0. The dates below refer to the previous policy.
 >
-> 本ポリシーは Potato Meet バージョン 0.3.5 を対象とします。本書は法的助言ではありません。
+> Potato Meet 0.4.0向けの改訂案です。以下の日付は改訂前のものです。
 
 - Last updated / 最終更新日: 2026-09-07
 - Effective date / 発効日: 2026-09-07
@@ -33,8 +33,8 @@ Chrome Web Storeの方針では、端末内だけで処理する情報も開示�
 
 | 情報 | 取得元と目的 | 保存と保持期間 |
 |---|---|---|
-| Google Meetに表示中の相手参加者の映像フレーム | 顔の位置、向き、口の開閉を推定し、ポテトを重ねるため | 処理中のメモリで一時的に使用します。フレームごとの処理後に破棄し、永続保存しません |
-| 顔の特徴点、顔の範囲、向き、口の開閉の推定結果 | ポテトの位置、角度、口の表示を調整するため | Meetタブの処理中だけメモリに保持します。機能をOFFにした時またはタブを閉じた時に破棄し、永続保存しません |
+| Google Meetに表示中の相手参加者の映像フレーム | 顔の位置、向き、口の開き、口角とまぶたの動きを推定し、ポテトを重ねるため | 処理中のメモリで一時的に使用します。フレームごとの処理後に破棄し、永続保存しません |
+| 顔の特徴点、顔の範囲、向き、口の開き、口角とまぶたの動きの推定結果 | ポテトの位置、角度、表情を調整するため | Meetタブの処理中だけメモリに保持します。機能をOFFにした時またはタブを閉じた時に破棄し、永続保存しません |
 | Meetの参加者タイルにある表示テキスト、属性、映像トラックのラベル | 自分の映像と画面共有を対象から除外するため。参加者名を含む場合があります | 分類時に一時参照するだけで、永続保存しません |
 | 選択したポテトの種類とサングラスのON/OFF | 次回も同じ表示設定を使えるようにするため | Chromeの`storage.local`に保存し、利用者が変更する、拡張機能のデータを消去する、またはアンインストールするまで保持します |
 
@@ -117,8 +117,8 @@ Chrome Web Store policy requires disclosure even when information is processed o
 
 | Information | Source and purpose | Storage and retention |
 |---|---|---|
-| Video frames of other participants currently displayed in Google Meet | To estimate face position, direction, and mouth opening and place the potato overlay | Used temporarily in memory. Each frame is discarded after processing and is not persistently stored |
-| Estimated facial landmarks, face area, direction, and mouth opening | To position, rotate, and animate the overlay | Held in memory only while processing the Meet tab. Discarded when the feature is turned off or the tab closes; not persistently stored |
+| Video frames of other participants currently displayed in Google Meet | To estimate face position, head orientation, jaw opening, and movements of the mouth corners and eyelids for the overlay | Used temporarily in memory. Each frame is discarded after processing and is not persistently stored |
+| Estimated facial landmarks, face area, head orientation, jaw opening, and movements of the mouth corners and eyelids | To position, rotate, and animate the overlay | Held in memory only while processing the Meet tab. Discarded when the feature is turned off or the tab closes; not persistently stored |
 | Display text, attributes, and video-track labels from Meet participant tiles | To exclude the user's own video and screen shares. This material can include participant names | Read temporarily for classification and not persistently stored |
 | Selected potato style and sunglasses on/off setting | To reuse the user's display preferences | Stored in Chrome `storage.local` until the user changes them, clears extension data, or uninstalls the Extension |
 

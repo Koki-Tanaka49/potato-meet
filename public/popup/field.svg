@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 376 218" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#a9e0f5"/><stop offset=".72" stop-color="#fff8ce"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#e3ee8f"/><stop offset="1" stop-color="#a9d364"/>
+    </linearGradient>
+    <g id="tree">
+      <path fill="#7eb464" d="M-10 0Q-10-25 0-28Q11-26 10 0Z"/>
+      <path fill="#629959" d="M0-28Q12-22 10 0H-1Q7-9 0-28"/>
+      <path fill="none" stroke="#527c42" stroke-width="2" stroke-linecap="round" d="M0 3V-14m0 8-4-4"/>
+    </g>
+    <g id="daisy">
+      <path stroke="#639439" stroke-width="2" d="M0 10V1M0 8l4-2"/>
+      <path fill="#fffcef" d="M0-3C-3-10 6-8 3-2C10-4 9 4 3 2C8 8-2 9 0 3C-6 10-9 1-3 1C-10-1-5-7 0-3Z"/>
+      <circle r="2.6" fill="#f4ad31"/>
+    </g>
+    <path id="grass" d="M-5-2-1 2 2-4M6 1l2-3" fill="none" stroke="#77a747" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"/>
+    <path id="spark" fill="#fffbee" d="M0-11Q1-1 9 0Q1 1 0 11Q-1 1-9 0Q-1-1 0-11Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H376V218H0z"/>
+  <circle cx="311" cy="84" r="28" fill="#fff6be" opacity=".55"/>
+  <circle cx="311" cy="84" r="22" fill="#ffde66"/>
+  <path fill="#fffef4" d="M0 94V65Q10 60 19 66C25 41 63 44 67 69C82 63 93 76 92 84C105 83 109 94 100 94Z"/>
+  <path fill="#fffef4" d="M263 107C262 100 271 96 279 97C280 87 290 82 303 87C313 70 337 70 346 88C358 80 373 86 376 95V107Z"/>
+  <path fill="#fffef4" d="M227 61C232 51 242 54 245 54C251 42 268 44 271 56Q284 56 285 61Z" opacity=".85"/>
+  <path fill="#b5d995" d="M0 140Q70 97 175 137T376 118V218H0Z"/>
+  <path fill="#8fc58d" d="M162 155Q229 104 287 125T376 116V212H162Z"/>
+  <use href="#tree" transform="translate(29 131) scale(.75)"/>
+  <use href="#tree" transform="translate(46 132)"/>
+  <use href="#tree" transform="translate(282 143) scale(.65)"/>
+  <use href="#tree" transform="translate(355 134) scale(1.2)"/>
+  <g stroke-linejoin="round">
+    <path fill="#fdf0cd" d="M294 145V123L309 108L325 123V145Z"/>
+    <path fill="#f39268" d="M325 145V123H343V145Z"/>
+    <path fill="#ca563e" d="M308 107H330L346 124H325Z"/>
+    <path stroke="#a74734" fill="none" stroke-width="4" d="M291 125L309 107L327 125"/>
+    <path fill="#a95137" d="M302 130H316V145H302Z"/>
+    <circle cx="309" cy="121" r="3.5" fill="#9c6c49"/>
+    <path stroke="#fff4ce" stroke-width="1.2" d="M303 131L315 143M315 131L303 143"/>
+  </g>
+  <path fill="#a4cc62" d="M0 134C62 122 112 140 179 169Q323 128 376 136V218H0Z"/>
+  <path fill="#86b452" d="M0 146Q82 137 151 175L0 185ZM376 139Q312 141 229 173H376Z"/>
+  <path d="M-5 144L103 167M0 154L105 176M7 138V166M35 144V169M63 151V176M91 158V180M380 155L302 169M365 151V174M339 155V175M313 159V179" fill="none" stroke-linecap="round" stroke="#fff4cb" stroke-width="5"/>
+  <path fill="url(#hill)" d="M0 174Q175 140 376 171V218H0Z"/>
+  <path fill="#91be4f" d="M0 179Q62 205 121 202Q58 203 52 218H0ZM376 173Q320 201 249 208Q311 206 323 218H376Z"/>
+  <g fill="#ffde57">
+    <ellipse cx="57" cy="184" rx="6" ry="3"/>
+    <ellipse cx="302" cy="192" rx="5" ry="3"/>
+    <ellipse cx="108" cy="174" rx="4" ry="2"/>
+  </g>
+  <use href="#grass" x="23" y="174"/>
+  <use href="#grass" x="97" y="191"/>
+  <use href="#grass" x="283" y="178"/>
+  <use href="#grass" x="347" y="197"/>
+  <use href="#grass" x="138" y="209"/>
+  <use href="#grass" x="245" y="211"/>
+  <use href="#daisy" transform="translate(23 201) scale(1.35)"/>
+  <use href="#daisy" transform="translate(43 196) scale(.85) rotate(10)"/>
+  <use href="#daisy" transform="translate(77 174) scale(.6)"/>
+  <use href="#daisy" transform="translate(334 182) scale(.8)"/>
+  <use href="#daisy" transform="translate(312 201) rotate(8)"/>
+  <use href="#daisy" transform="translate(363 208) scale(1.35)"/>
+  <use href="#spark" x="101" y="113"/>
+  <use href="#spark" transform="translate(119 78) scale(.7)"/>
+  <use href="#spark" x="266" y="100"/>
+  <use href="#spark" transform="translate(281 83) scale(.5)"/>
+  <ellipse cx="188" cy="193" rx="68" ry="10" fill="#618c38" opacity=".34"/>
+</svg>

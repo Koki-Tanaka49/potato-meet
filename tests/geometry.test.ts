@@ -50,11 +50,20 @@ describe("video座標から画面座標への変換", () => {
       "fill",
       false
     );
-    const potato = expandAndClampFace(face, { x: 0, y: 0, width: 400, height: 300 });
+    const potato = expandAndClampFace(face, { x: 0, y: 0, width: 400, height: 300 }, "classic");
     expect(potato.width).toBeCloseTo(356);
     expect(potato.height).toBeCloseTo(258);
     expect(potato.x).toBeGreaterThanOrEqual(0);
     expect(potato.y + potato.height).toBeLessThanOrEqual(300);
+  });
+
+  it("Sproutの芽を除いた本体の中心が顔に重なり、上下に並ぶ顔の目元を隠さない", () => {
+    const tile = { x: 0, y: 0, width: 740, height: 600 };
+    const top = expandAndClampFace({ x: 20, y: 44, width: 190, height: 240 }, tile, "sprout");
+    const bottom = expandAndClampFace({ x: 20, y: 344, width: 190, height: 240 }, tile, "sprout");
+    expect(top.y + top.height).toBeLessThan(344);
+    expect(bottom.y + bottom.height * 0.6).toBeCloseTo(464);
+    expect(bottom.y + bottom.height).toBeLessThanOrEqual(tile.height);
   });
 
   it("静止ポテトが名前表示用の下端領域へ入らない", () => {

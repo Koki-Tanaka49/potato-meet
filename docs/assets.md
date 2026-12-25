@@ -8,12 +8,20 @@
 - 類似性: 既存作品や実在人物を意図していないオリジナル素材
 - 元の指示文: 対話形式で複数回調整したため、完全な原文は保存していません
 
+## Sproutとプレビューの背景
+
+- 本体と芽はこのプロジェクト用にSVGで描いたオリジナル素材です。両方の基準点を揃えて、傾きに応じて芽を回転させます。
+- `public/potato/sprout.svg`、`public/potato/leaves.svg`、`public/popup/field.svg` を使用します。
+- Sproutの目、頬と口は `src/character.ts` でCanvasに描画します。
+
 ## ブラウザ試験用の顔画像
 
 - 対象: `tests/fixtures/remote-face-open.png`
 - 作成方法: OpenAI GPT Image 2.0で作成した合成人物
 - 用途: 顔検出と口の開閉を確認する自動試験のみ
 - プライバシー: 実在人物の写真ではありません
+
+- 表情試験にはOpenAIの画像生成機能で作成した架空の成人の4表情（`tests/fixtures/expressions.png`）を使用します。左上から順に通常、笑顔、閉眼、開口です。試験画像は配布物に含めません。
 
 ## 画面例
 

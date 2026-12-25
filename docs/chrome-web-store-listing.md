@@ -1,6 +1,6 @@
 # Chrome Web Store listing and review text
 
-Updated: 2026-09-04
+Updated: 2026-12-25
 
 This document contains paste-ready text for the Chrome Web Store Developer Dashboard. It is not legal advice. The MediaPipe release review is recorded in [mediapipe-distribution-review.md](./mediapipe-distribution-review.md); replace all remaining placeholders and complete the non-MediaPipe release checks before submission.
 
@@ -8,12 +8,12 @@ This document contains paste-ready text for the Chrome Web Store Developer Dashb
 
 | Item | Current implementation |
 |---|---|
-| Manifest | Manifest V3, version 0.3.5 |
+| Manifest | Manifest V3, version 0.4.0 |
 | Chrome permission | `storage`, `scripting`; host access limited to `https://meet.google.com/*` |
 | Site access | Content script and bundled resources are limited to `https://meet.google.com/*` |
 | Main processing | Other participants' visible video frames are processed in a local Worker using bundled MediaPipe JavaScript, WebAssembly, and model files |
 | Persistent data | Potato style and sunglasses setting in `chrome.storage.local` |
-| Not persistently stored | Video, face images, facial landmarks, direction, mouth state, participant names, meeting URL, and audio |
+| Not persistently stored | Video, face images, facial landmarks, direction, mouth and eyelid movements, participant names, meeting URL, and audio |
 | External runtime traffic | No external HTTP request was observed in the automated browser test; the reviewed 0.10.21 runtime contains no known MediaPipe outbound-traffic indicators, and the build rejects version changes or known indicators |
 | Pricing at initial release | Free, with no advertising or in-extension purchases. Any future monetization requires a new implementation and updated Store disclosures before release |
 
@@ -58,11 +58,11 @@ The current manifest description is also within the 132-character limit, but cha
 ```text
 Potato Meet adds animated potato images over the faces of other participants visible in your Google Meet call.
 
-Open the extension popup in a Google Meet tab and turn on “Show potatoes.” The extension detects visible camera faces, follows face position and direction, and reacts to mouth movement. You can choose from three potato styles and add sunglasses. The effect appears only in your browser. It does not alter the camera video you send or what other participants see.
+Open the extension popup in a Google Meet tab and turn on “Show potatoes.” The extension detects visible camera faces, follows face position and direction, and reacts to mouth movements and smiles. Sprout also blinks and its leaves sway as the head tilts. You can choose from four potato styles and add sunglasses. The effect appears only in your browser. It does not alter the camera video you send or what other participants see.
 
 Privacy by design
 • Video frames are processed in your browser for the overlay feature.
-• Video, face images, facial landmarks, face direction, mouth state, participant names, and meeting URLs are not persistently stored.
+• Video, face images, facial landmarks, face direction, mouth and eyelid movements, participant names, and meeting URLs are not persistently stored.
 • Audio is not processed.
 • The extension has no account, advertising, operator analytics server, or remote logging.
 • Chrome permissions are storage for potato style and sunglasses preferences, and scripting to reconnect an existing Google Meet tab. Host access is limited to meet.google.com.
@@ -83,7 +83,7 @@ Google Meet™ is a trademark of Google LLC. This extension is an independent pr
 ```text
 Potato Meet（ポテトミート）は、Google Meetで表示中の相手参加者の顔に、動きに追従するポテト画像を重ねるChrome拡張機能です。
 
-Google Meetのタブで拡張機能のポップアップを開き、「Show potatoes」をONにすると使えます。表示中のカメラ映像から顔の位置と向きを推定し、口の動きにも反応します。3種類のポテトとサングラスを選べます。表示は自分のブラウザ内だけで行われ、相手へ送るカメラ映像や他の参加者が見る画面は変わりません。
+Google Meetのタブで拡張機能のポップアップを開き、「Show potatoes」をONにすると使えます。表示中のカメラ映像から顔の位置と向きを推定し、口の開き具合や口角の動きに反応します。Sproutはまばたきに連動し、首を傾けると芽が揺れます。4種類のポテトとサングラスを選べます。表示は自分のブラウザ内だけで行われ、相手へ送るカメラ映像や他の参加者が見る画面は変わりません。
 
 プライバシーへの配慮
 ・映像フレームはポテト表示のためにブラウザ内で処理します。
@@ -141,7 +141,7 @@ The scripting permission loads the bundled content.js into an existing Google Me
 ### Host access justification for `https://meet.google.com/*`
 
 ```text
-Access is limited to https://meet.google.com/*. It is required to find visible participant video elements, process current video frames locally for face position, direction, and mouth state, read limited tile labels and attributes to exclude the user's own video and screen shares, and draw the potato overlay. The extension does not run on other sites.
+Access is limited to https://meet.google.com/*. It is required to find visible participant video elements, process current video frames locally for face position, orientation, mouth movements and eyelid movements, read limited tile labels and attributes to exclude the user's own video and screen shares, and draw the potato overlay. The extension does not run on other sites.
 ```
 
 ### WebAssembly content security policy note
@@ -184,7 +184,7 @@ Local-only access still has to be disclosed. For the current source, the conserv
 | Web history | No | Browsing history is not accessed or recorded; execution is limited to the current Meet page |
 | User activity | No | Clicks, keystrokes, mouse movement, and browsing behavior are not tracked |
 
-Derived face position, direction, and mouth state should be described in the privacy policy and detailed description even if the Dashboard has no exact matching checkbox. These values are used in memory and not persistently stored.
+Derived face position, orientation, mouth movements and eyelid movements should be described in the privacy policy and detailed description even if the Dashboard has no exact matching checkbox. These values are used in memory and not persistently stored.
 
 ### Limited Use certifications
 
@@ -238,7 +238,7 @@ No Potato Meet account or paid subscription is required. A Google account may be
 ```text
 1. Install the extension and open https://meet.google.com/ in desktop Chrome.
 2. Start or join a test meeting with at least two participants and make another participant's camera video visible. The extension intentionally excludes the current user's own video and screen shares.
-3. Click the extension toolbar icon. Confirm the popup shows three potato styles, a “Show potatoes” switch, and a sunglasses switch.
+3. Click the extension toolbar icon. Confirm the popup shows four potato styles, a “Show potatoes” switch, and a sunglasses switch.
 4. Turn on “Show potatoes.” Expected: a potato overlay appears only after a face is detected in the other participant's visible camera tile. It does not appear on the current user's tile or a screen-share tile.
 5. Ask the other participant to turn their head and open and close their mouth. Expected: the overlay follows face position and direction and changes its mouth state.
 6. Select each potato style and toggle sunglasses. Expected: the visible overlay and popup preview update. The selected style and sunglasses preference remain after the popup is reopened.

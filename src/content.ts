@@ -1,14 +1,14 @@
 import { FaceTracker } from "./face-tracker";
 import { expandAndClampFace, faceBoxToPageRect } from "./geometry";
 import { findMeetCandidates, updateCandidateLayout, type MeetVideoCandidate } from "./meet-adapter";
-import { nextMouthState, smoothMotion } from "./motion";
+import { measuredMotion, sampleMotion, updateMotion, type MotionTrack } from "./motion";
 import { performanceProfileFor } from "./performance";
 import { PotatoRenderer } from "./renderer";
 import {
+  DEFAULT_VARIANT,
   isPotatoVariant,
   type ExtensionMessage,
   type ExtensionStateResponse,
-  type FaceMotion,
   type FaceObservation,
   type OverlayPose,
   type PotatoVariant
@@ -16,7 +16,7 @@ import {
 
 interface TrackedFace {
   observation: FaceObservation;
-  motion: FaceMotion;
+  motion: MotionTrack;
   lastSeenAt: number;
   consecutiveDetections: number;
   trackingConfirmed: boolean;
@@ -31,7 +31,6 @@ interface ParticipantState {
   faceHoldMs: number;
 }
 
-const EMPTY_MOTION: FaceMotion = { roll: 0, yaw: 0, pitch: 0, mouthOpen: false };
 const MIN_FACE_HOLD_MS = 500;
 
 function faceHoldDuration(participantCount: number): number {
@@ -46,13 +45,14 @@ function videoFrameToken(video: HTMLVideoElement): number {
 
 class PotatoMeetController {
   private enabled = false;
-  private variant: PotatoVariant = "classic";
+  private variant: PotatoVariant = DEFAULT_VARIANT;
   private sunglassesEnabled = false;
   private detectorReady = false;
   private detectorError: string | undefined;
   private renderer: PotatoRenderer | null = null;
   private tracker: FaceTracker | null = null;
   private readonly participants = new Map<HTMLVideoElement, ParticipantState>();
+  private readonly reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   private mutationObserver: MutationObserver | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private scanTimer: number | null = null;
@@ -72,47 +72,47 @@ class PotatoMeetController {
       available: true,
       trackedCount: this.participants.size,
       detectorReady: this.detectorReady,
-      variant: this.variant,
-      sunglassesEnabled: this.sunglassesEnabled,
+      potatoCount: this.renderer?.potatoCount ?? 0,
       performanceMode: performanceProfileFor(this.participants.size).mode,
       detectorError: this.detectorError
     };
   }
 
-  setVariant(variant: PotatoVariant): ExtensionStateResponse {
+  setVariant(variant: PotatoVariant): void {
     this.variant = variant;
     this.renderer?.setVariant(variant);
     this.requestRender();
-    return this.getState();
   }
 
-  setSunglassesEnabled(enabled: boolean): ExtensionStateResponse {
+  setSunglassesEnabled(enabled: boolean): void {
     this.sunglassesEnabled = enabled;
     this.renderer?.setSunglassesEnabled(enabled);
     this.requestRender();
-    return this.getState();
   }
 
   async setEnabled(enabled: boolean): Promise<ExtensionStateResponse> {
     if (enabled === this.enabled) return this.getState();
-    if (enabled) await this.start();
-    else this.stop();
-    return this.getState();
-  }
-
-  private async start(): Promise<void> {
+    if (!enabled) {
+      this.stop();
+      return this.getState();
+    }
     this.enabled = true;
     this.detectorError = undefined;
     const generation = ++this.generation;
-    let renderer: PotatoRenderer;
     try {
-      renderer = await PotatoRenderer.create(this.variant, this.sunglassesEnabled);
+      await this.start(generation);
     } catch {
-      if (!this.enabled || generation !== this.generation) return;
-      this.enabled = false;
-      this.detectorError = "Could not load the potato assets. Reload the Meet tab after updating the extension.";
-      throw new Error(this.detectorError);
+      if (generation === this.generation) {
+        this.stop(this.renderer
+          ? "Could not start the potato overlay. Reload the Meet tab."
+          : "Could not load the potato assets. Reload the Meet tab after updating the extension.");
+      }
     }
+    return this.getState();
+  }
+
+  private async start(generation: number): Promise<void> {
+    const renderer = await PotatoRenderer.create(this.variant, this.sunglassesEnabled);
     if (!this.enabled || generation !== this.generation) {
       renderer.destroy();
       return;
@@ -177,11 +177,11 @@ class PotatoMeetController {
     }
   }
 
-  private stop(): void {
+  private stop(error?: string): void {
     this.enabled = false;
     this.generation += 1;
     this.detectorReady = false;
-    this.detectorError = undefined;
+    this.detectorError = error;
     this.mutationObserver?.disconnect();
     this.resizeObserver?.disconnect();
     this.mutationObserver = null;
@@ -226,12 +226,7 @@ class PotatoMeetController {
       return;
     }
     // Hidden time is not detector latency; reacquire faces from the current frames.
-    for (const state of this.participants.values()) {
-      state.lastDetectionAt = 0;
-      state.lastVideoFrame = -1;
-      state.faces = [];
-      state.faceHoldMs = faceHoldDuration(this.participants.size);
-    }
+    for (const state of this.detectionTargets) this.resetTracking(state);
     this.scan();
     this.updateLayouts();
     this.requestRender();
@@ -304,11 +299,22 @@ class PotatoMeetController {
     if (this.detectionTimer === null) this.scheduleDetection(0);
   }
 
+  private resetTracking(state: ParticipantState): void {
+    state.lastDetectionAt = 0;
+    state.lastVideoFrame = -1;
+    state.faces = [];
+    state.faceHoldMs = faceHoldDuration(this.participants.size);
+  }
+
   private updateDetectionTargets(): void {
-    this.detectionTargets = [...this.participants.values()]
+    const targets = [...this.participants.values()]
       .sort((a, b) => b.candidate.tileRect.width * b.candidate.tileRect.height -
         a.candidate.tileRect.width * a.candidate.tileRect.height)
       .slice(0, performanceProfileFor(this.participants.size).maxTrackedFaces);
+    for (const state of this.detectionTargets) {
+      if (!targets.includes(state)) this.resetTracking(state);
+    }
+    this.detectionTargets = targets;
   }
 
   private updateLayouts(): void {
@@ -359,10 +365,18 @@ class PotatoMeetController {
 
     const videoFrame = videoFrameToken(state.candidate.video);
     if (videoFrame === state.lastVideoFrame) {
-      // 同じ映像フレームを再解析せず、最後に確認できた顔はそのまま維持する。
+      // A frozen frame retains the faces actually seen in it, not ones already lost.
       if (state.readable) {
-        for (const face of state.faces) {
-          if (face.consecutiveDetections > 0) face.lastSeenAt = performance.now();
+        const now = performance.now();
+        state.lastDetectionAt = now;
+        for (let i = state.faces.length - 1; i >= 0; i--) {
+          const face = state.faces[i]!;
+          if (face.consecutiveDetections > 0) {
+            face.lastSeenAt = now;
+          } else if (now - face.lastSeenAt > state.faceHoldMs) {
+            state.faces.splice(i, 1);
+            this.requestRender();
+          }
         }
       }
       return;
@@ -371,20 +385,17 @@ class PotatoMeetController {
     const startedAt = performance.now();
     const video = state.candidate.video;
     const outcome = await tracker.detect(video, profile.detectionSize);
-    if (
-      !this.enabled ||
-      generation !== this.generation ||
-      tracker !== this.tracker ||
-      this.participants.get(video) !== state
-    ) return;
+    if (!this.enabled || generation !== this.generation || tracker !== this.tracker) return;
     if (outcome.failed) {
       this.detectorReady = false;
       this.detectorError = "The face-tracking worker stopped unexpectedly.";
       tracker.close();
       this.tracker = null;
+      for (const target of this.detectionTargets) this.resetTracking(target);
       this.requestRender();
       return;
     }
+    if (document.hidden || !this.detectionTargets.includes(state)) return;
     if (outcome.readable) state.lastVideoFrame = videoFrame;
     const now = performance.now();
     // Include actual inference time in the round trip, not just scheduled delays.
@@ -412,15 +423,12 @@ class PotatoMeetController {
       }
       if (match) unmatched.delete(match);
       const consecutiveDetections = (match?.consecutiveDetections ?? 0) + 1;
-      const motion = match?.motion ?? EMPTY_MOTION;
+      // Hysteresis follows the last measurement, even while the drawn mouth is closing.
+      const target = measuredMotion(observation, state.candidate.mirrored, match?.motion.target.mouthOpen ?? false);
+      const previousMotion = match?.trackingConfirmed && !this.reducedMotion.matches ? match.motion : undefined;
       return {
         observation,
-        motion: smoothMotion(motion, {
-          roll: state.candidate.mirrored ? -observation.roll : observation.roll,
-          yaw: state.candidate.mirrored ? -observation.yaw : observation.yaw,
-          pitch: observation.pitch,
-          mouthOpen: nextMouthState(motion.mouthOpen, observation.jawOpen)
-        }),
+        motion: updateMotion(previousMotion, target, now),
         lastSeenAt: now,
         consecutiveDetections,
         trackingConfirmed: Boolean(match?.trackingConfirmed || consecutiveDetections >= 2)
@@ -435,7 +443,7 @@ class PotatoMeetController {
 
   private poses(now: number): OverlayPose[] {
     const poses: OverlayPose[] = [];
-    for (const state of this.participants.values()) {
+    for (const state of this.detectionTargets) {
       const candidate = state.candidate;
       for (const face of state.faces) {
         const shouldTrack = Boolean(
@@ -456,18 +464,19 @@ class PotatoMeetController {
             candidate.objectFit,
             candidate.mirrored
           ),
-          candidate.tileRect
+          candidate.tileRect,
+          this.variant
         );
+        if (this.reducedMotion.matches) face.motion.transition = undefined;
+        const motion = sampleMotion(face.motion, now);
+        if (face.motion.transition) this.requestRender();
         poses.push({
+          ...motion,
           x: potatoRect.x + potatoRect.width / 2,
           y: potatoRect.y + potatoRect.height / 2,
           width: potatoRect.width,
           height: potatoRect.height,
           tile: candidate.tileRect,
-          roll: face.motion.roll,
-          yaw: face.motion.yaw,
-          pitch: face.motion.pitch,
-          mouthOpen: face.motion.mouthOpen,
           isStatic: false
         });
       }
@@ -480,7 +489,11 @@ class PotatoMeetController {
     this.animationFrame = requestAnimationFrame((timestamp) => {
       this.animationFrame = null;
       if (!this.enabled || !this.renderer || document.hidden) return;
-      this.renderer.draw(this.poses(timestamp));
+      try {
+        this.renderer.draw(this.poses(timestamp));
+      } catch {
+        this.stop("Could not draw the potato overlay. Reload the Meet tab.");
+      }
     });
   }
 
@@ -504,50 +517,43 @@ if (!contentScope.potatoMeetInitialized) {
 }
 
 function initializeContent(): void {
-const controller = new PotatoMeetController();
-let variantChangedWhileLoading = false;
-let sunglassesChangedWhileLoading = false;
-let controllerInitialized = false;
+  const controller = new PotatoMeetController();
+  let variantChanged = false;
+  let sunglassesChanged = false;
 
-// Content Scriptの起動直後にポップアップを開いても、保存済みの見た目を
-// 初期値で返さないよう、設定の読み込み完了をすべての操作より先に待つ。
-const controllerReady = chrome.storage.local
-  .get(["potatoVariant", "sunglassesEnabled"])
-  .then(({ potatoVariant, sunglassesEnabled }) => {
-    if (!variantChangedWhileLoading && isPotatoVariant(potatoVariant)) controller.setVariant(potatoVariant);
-    if (!sunglassesChangedWhileLoading && typeof sunglassesEnabled === "boolean") {
-      controller.setSunglassesEnabled(sunglassesEnabled);
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== "local") return;
+    if (changes.potatoVariant) {
+      variantChanged = true;
+      const variant = changes.potatoVariant.newValue;
+      controller.setVariant(isPotatoVariant(variant) ? variant : DEFAULT_VARIANT);
     }
-    controllerInitialized = true;
+    if (changes.sunglassesEnabled) {
+      sunglassesChanged = true;
+      controller.setSunglassesEnabled(changes.sunglassesEnabled.newValue === true);
+    }
   });
 
-chrome.runtime.onMessage.addListener(
-  (message: ExtensionMessage, _sender, sendResponse: (response: ExtensionStateResponse) => void) => {
-    void controllerReady
-      .then(async () => {
-        if (message.type === "POTATO_GET_STATE") return controller.getState();
+  // A change event can arrive before the initial read resolves, including a removal.
+  const controllerReady = chrome.storage.local.get(["potatoVariant", "sunglassesEnabled"]).then(
+    ({ potatoVariant, sunglassesEnabled }) => {
+      if (!variantChanged && isPotatoVariant(potatoVariant)) controller.setVariant(potatoVariant);
+      if (!sunglassesChanged && typeof sunglassesEnabled === "boolean") {
+        controller.setSunglassesEnabled(sunglassesEnabled);
+      }
+    },
+    () => "Could not read your settings. Reload the Meet tab."
+  );
+
+  chrome.runtime.onMessage.addListener(
+    (message: ExtensionMessage, _sender, sendResponse: (response: ExtensionStateResponse) => void) => {
+      if (message?.type !== "POTATO_GET_STATE" && message?.type !== "POTATO_SET_ENABLED") return;
+      void controllerReady.then(async (loadError) => {
+        if (loadError) return { ...controller.getState(), detectorError: loadError };
         if (message.type === "POTATO_SET_ENABLED") return controller.setEnabled(message.enabled);
-        if (message.type === "POTATO_SET_VARIANT") return controller.setVariant(message.variant);
-        return controller.setSunglassesEnabled(message.enabled);
-      })
-      .then(sendResponse)
-      .catch(() => sendResponse(controller.getState()));
-    return true;
-  }
-);
-
-chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== "local") return;
-  const variant = changes.potatoVariant?.newValue;
-  if (isPotatoVariant(variant)) {
-    if (!controllerInitialized) variantChangedWhileLoading = true;
-    controller.setVariant(variant);
-  }
-  const sunglassesEnabled = changes.sunglassesEnabled?.newValue;
-  if (typeof sunglassesEnabled === "boolean") {
-    if (!controllerInitialized) sunglassesChangedWhileLoading = true;
-    controller.setSunglassesEnabled(sunglassesEnabled);
-  }
-});
-
+        return controller.getState();
+      }).then(sendResponse);
+      return true;
+    }
+  );
 }

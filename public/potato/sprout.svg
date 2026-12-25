@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="762" viewBox="0 0 240 254" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="skin" cx=".38" cy=".31" r=".71">
+      <stop stop-color="#ffe5a3"/>
+      <stop offset=".57" stop-color="#ffcf70"/>
+      <stop offset="1" stop-color="#efa143"/>
+    </radialGradient>
+    <path id="body" d="M119 53C174 46 202 78 215 116C222 138 237 155 235 187C232 229 190 250 125 250C60 250 7 241 5 188C4 161 19 137 26 116C38 81 64 60 119 53Z"/>
+  </defs>
+  <use href="#body" fill="url(#skin)"/>
+  <path fill="#d6782f" opacity=".36" d="M6 180C18 221 58 229 120 229C191 229 224 206 230 156Q238 178 233 199C218 239 183 250 121 250C46 250 2 232 6 180Z"/>
+  <path d="M38 123C51 91 76 77 106 73" stroke="#fff2b1" stroke-width="12" stroke-linecap="round" fill="none"/>
+  <ellipse cx="124" cy="71" rx="6.8" ry="5" fill="#fff2b1"/>
+  <use href="#body" fill="none" stroke="#522e1a" stroke-width="7"/>
+  <g fill="#bf702c">
+    <ellipse cx="72" cy="107" rx="5.5" ry="4.4" transform="rotate(-30 72 107)"/>
+    <circle cx="86" cy="102" r="2.8"/>
+    <ellipse cx="170" cy="91" rx="6.5" ry="4.2" transform="rotate(26 170 91)"/>
+    <circle cx="182" cy="102" r="3.2"/>
+    <circle cx="163" cy="103" r="2.6"/>
+    <circle cx="29" cy="187" r="3.8"/>
+    <ellipse cx="39" cy="197" rx="5.2" ry="3.7" transform="rotate(34 39 197)"/>
+    <ellipse cx="193" cy="201" rx="6.2" ry="4" transform="rotate(-25 193 201)"/>
+    <circle cx="205" cy="190" r="3.5"/>
+    <circle cx="98" cy="226" r="3"/>
+    <ellipse cx="111" cy="229" rx="5" ry="3.5"/>
+  </g>
+</svg>

@@ -1,8 +1,10 @@
-import { expect, test, chromium, type Worker } from "@playwright/test";
+import { expect, test, chromium, type Page, type Worker } from "@playwright/test";
 import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { rmSync } from "node:fs";
 import os from "node:os";
+import sharp from "sharp";
 import path from "node:path";
+import type { ExtensionStateResponse } from "../src/types";
 
 async function sendToMeet(worker: Worker, enabled: boolean): Promise<void> {
   await worker.evaluate(async (nextEnabled) => {
@@ -12,19 +14,89 @@ async function sendToMeet(worker: Worker, enabled: boolean): Promise<void> {
   }, enabled);
 }
 
-async function getMeetState(worker: Worker): Promise<{
-  detectorReady: boolean;
-  trackedCount: number;
-  variant: "classic" | "sweet" | "purple";
-  sunglassesEnabled: boolean;
-  performanceMode: "full" | "balanced" | "light";
-  detectorError?: string;
-}> {
+async function getMeetState(worker: Worker): Promise<ExtensionStateResponse> {
   return worker.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab?.id === undefined) throw new Error("模擬Meetタブが見つかりません。");
     return chrome.tabs.sendMessage(tab.id, { type: "POTATO_GET_STATE" });
   });
+}
+
+// Run the bundled model on four synthetic camera frames. Measure the actual drawing
+// rather than exposing a participant's blink or smile scores on the Meet page.
+async function checkExpressions(page: Page, worker: Worker): Promise<void> {
+  const sheet = await readFile("tests/fixtures/expressions.png");
+  await worker.evaluate(() => chrome.storage.local.set({ potatoVariant: "sprout", sunglassesEnabled: false }));
+  await page.route("https://meet.google.com/mock-potato-room", (route) => route.fulfill({
+    contentType: "text/html",
+    body: '<body style="margin:0"><div data-participant-id="test" style="width:500px;height:500px"><video width="500" height="500" autoplay muted playsinline></video></div>'
+  }));
+  await page.reload();
+  await page.evaluate(async (source) => {
+    const video = document.querySelector("video")!;
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext("2d")!;
+    const side = image.width / 2;
+    function draw() {
+      const i = Number(video.dataset.expression ?? 0);
+      ctx.drawImage(image, i % 2 * side, Math.floor(i / 2) * side, side, side, 0, 0, 512, 512);
+      requestAnimationFrame(draw);
+    }
+    video.srcObject = canvas.captureStream(12);
+    draw();
+    await video.play();
+  }, `data:image/png;base64,${sheet.toString("base64")}`);
+  const overlay = page.locator("#potato-meet-overlay");
+  await sendToMeet(worker, true);
+  await expect(overlay).toHaveAttribute("data-potato-count", "1", { timeout: 10_000 });
+
+  // The left eye and mouth each stay inside a fixed region in these aligned portraits.
+  async function inkExtent(x: number, y: number, width: number, height: number) {
+    const area = await page.screenshot({ clip: { x, y, width, height } });
+    const rgb = await sharp(area).removeAlpha().raw().toBuffer();
+    let left = width, right = -1, top = height, bottom = -1;
+    for (let i = 0; i < width * height; i++) {
+      if (rgb[i * 3]! > 100) continue;
+      left = Math.min(left, i % width);
+      right = Math.max(right, i % width);
+      top = Math.min(top, Math.floor(i / width));
+      bottom = Math.max(bottom, Math.floor(i / width));
+    }
+    expect(right, "The sampled feature should contain visible ink").toBeGreaterThanOrEqual(0);
+    return { width: right - left + 1, height: bottom - top + 1 };
+  }
+
+  const eye = () => inkExtent(175, 192, 50, 54);
+  const mouth = () => inkExtent(215, 240, 85, 90);
+  const change = (index: number) => page.locator("video").evaluate((video, i) => {
+    video.dataset.expression = String(i);
+  }, index);
+  expect((await eye()).height).toBeGreaterThan(28);
+  const neutralWidth = (await mouth()).width;
+  expect(neutralWidth).toBeGreaterThan(25);
+  expect(neutralWidth).toBeLessThan(55);
+  await change(1); // A grin widens the mouth even below the jaw-open threshold.
+  await expect.poll(async () => (await mouth()).width).toBeGreaterThan(65);
+  await expect(overlay).toHaveAttribute("data-open-mouth-count", "0");
+  await change(2);
+  await expect.poll(async () => {
+    const { width } = await mouth();
+    return width > 25 && width < 55;
+  }).toBe(true);
+  await expect.poll(async () => {
+    const { height } = await eye();
+    return height > 5 && height < 18;
+  }).toBe(true);
+  await change(3);
+  await expect.poll(async () => (await mouth()).height).toBeGreaterThan(50);
+  await expect(overlay).toHaveAttribute("data-open-mouth-count", "1");
+  await change(0);
+  await expect(overlay).toHaveAttribute("data-open-mouth-count", "0");
+  await sendToMeet(worker, false);
 }
 
 for (const mode of ["normal", "csp", "reconnect"] as const) {
@@ -117,7 +189,9 @@ test(`模擬Meetで相手だけに表示し、ON/OFFを繰り返せる (${mode})
     }
     await expect(overlay).toHaveAttribute("data-static-count", "0", { timeout: 5_000 });
     await expect(overlay).toHaveAttribute("data-open-mouth-count", "1", { timeout: 5_000 });
-    await expect(overlay).toHaveAttribute("data-potato-variant", "classic");
+    await expect(overlay).toHaveAttribute("data-potato-variant", "sprout");
+    expect((await getMeetState(worker)).potatoCount).toBe(1);
+    await page.screenshot({ path: test.info().outputPath("sprout.png") });
     await expect(overlay).toHaveAttribute("data-sunglasses-count", "0");
 
     await page.evaluate(async () => {
@@ -153,6 +227,7 @@ test(`模擬Meetで相手だけに表示し、ON/OFFを繰り返せる (${mode})
     await page.screenshot({ path: test.info().outputPath("two-faces-one-camera.png"), fullPage: true });
     await page.locator("#remote").evaluate((video) => { video.dataset.faces = "4"; });
     await expect(overlay).toHaveAttribute("data-potato-count", "4", { timeout: 10_000 });
+    expect(await getMeetState(worker)).toMatchObject({ trackedCount: 1, potatoCount: 4 });
     await page.screenshot({ path: test.info().outputPath("four-faces-one-camera.png"), fullPage: true });
     await page.locator("#remote").evaluate((video) => { delete video.dataset.faces; });
     await expect(overlay).toHaveAttribute("data-potato-count", "1", { timeout: 10_000 });
@@ -165,7 +240,7 @@ test(`模擬Meetで相手だけに表示し、ON/OFFを繰り返せる (${mode})
 
     await worker.evaluate(() => chrome.storage.local.set({ sunglassesEnabled: true }));
     await expect(overlay).toHaveAttribute("data-sunglasses-count", "1");
-    expect((await getMeetState(worker)).sunglassesEnabled).toBe(true);
+    expect(await worker.evaluate(() => chrome.storage.local.get("sunglassesEnabled"))).toEqual({ sunglassesEnabled: true });
     await page.screenshot({ path: test.info().outputPath("meet.png"), fullPage: true });
     const originalViewport = page.viewportSize();
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -174,7 +249,7 @@ test(`模擬Meetで相手だけに表示し、ON/OFFを繰り返せる (${mode})
 
     await worker.evaluate(() => chrome.storage.local.set({ potatoVariant: "sweet" }));
     await expect(overlay).toHaveAttribute("data-potato-variant", "sweet");
-    expect((await getMeetState(worker)).variant).toBe("sweet");
+    expect(await worker.evaluate(() => chrome.storage.local.get("potatoVariant"))).toEqual({ potatoVariant: "sweet" });
 
     await page.evaluate(async () => {
       const sourceVideo = document.querySelector<HTMLVideoElement>("[data-participant-id='remote-aki'] video");
@@ -206,14 +281,14 @@ test(`模擬Meetで相手だけに表示し、ON/OFFを繰り返せる (${mode})
     });
     await expect(overlay).toHaveAttribute("data-potato-count", "8", { timeout: 5_000 });
     await expect.poll(async () => (await getMeetState(worker)).performanceMode).toBe("light");
-    expect((await getMeetState(worker)).trackedCount).toBe(9);
+    expect(await getMeetState(worker)).toMatchObject({ trackedCount: 9, potatoCount: 8 });
     await expect(overlay).toHaveAttribute("data-sunglasses-count", "8");
     await page.locator("#performance-test-participants").evaluate((element) => element.remove());
     await expect(overlay).toHaveAttribute("data-potato-count", "1", { timeout: 10_000 });
 
     await worker.evaluate(() => chrome.storage.local.set({ sunglassesEnabled: false }));
     await expect(overlay).toHaveAttribute("data-sunglasses-count", "0");
-    expect((await getMeetState(worker)).sunglassesEnabled).toBe(false);
+    expect(await worker.evaluate(() => chrome.storage.local.get("sunglassesEnabled"))).toEqual({ sunglassesEnabled: false });
 
     for (let index = 0; index < 10; index += 1) {
       await sendToMeet(worker, index % 2 === 1);
@@ -234,42 +309,88 @@ test(`模擬Meetで相手だけに表示し、ON/OFFを繰り返せる (${mode})
 
     const extensionId = new URL(worker.url()).host;
     const popup = await context.newPage();
+    popup.on("pageerror", (error) => browserErrors.push(error.message));
     await popup.goto(`chrome-extension://${extensionId}/popup/popup.html`);
-    await popup.setViewportSize({ width: 360, height: 640 });
+    await popup.setViewportSize({ width: 376, height: 600 });
+    const preview = popup.locator("#selection-preview");
+    const play = popup.getByRole("button", { name: "Try motion" });
+    const shades = popup.getByRole("switch", { name: "Sunglasses" });
+    const effect = popup.getByRole("switch", { name: "Show potatoes" });
+    const fits = () => popup.evaluate(() => document.documentElement.scrollHeight <= innerHeight &&
+      document.documentElement.scrollWidth <= innerWidth);
     await expect(popup.getByRole("heading", { name: "Potato Meet" })).toBeVisible();
-    await expect(popup.locator("input[name='potato-variant']")).toHaveCount(3);
-    await expect(popup.getByText("Sweet potato", { exact: true })).toBeVisible();
-    await expect(popup.locator("#sunglasses-toggle")).toBeChecked();
-    await expect(popup.locator("#preview-body")).toHaveAttribute("src", /potato-body-sweet\.png$/);
-    await expect(popup.locator("#preview-sunglasses")).toBeVisible();
-    await expect(popup.locator("#selection-summary")).toHaveText("Sweet potato + sunglasses");
-    await expect(popup.getByText(
-      "Before you turn it on: Potato Meet processes visible Meet video, face estimates, and participant tile text on this device to place potatoes. It does not save or upload them.",
-      { exact: true }
-    )).toBeVisible();
-    await expect(popup.locator("#connection-notice")).toBeVisible();
+    await expect(popup.getByRole("radio")).toHaveCount(4);
+    await expect(popup.getByRole("radio", { name: "Sweet potato" })).toBeChecked();
+    await expect(shades).toBeChecked();
+    await expect(preview).toHaveAccessibleName("Sweet potato + sunglasses");
+    await expect(play).toBeEnabled();
+    await expect(popup.locator("#privacy-note")).toBeVisible();
+    await expect(popup.locator("#privacy-note")).toContainText(
+      "Visible Meet video, face estimates and tile text are processed on this device, never saved or uploaded."
+    );
+    await expect(popup.locator("#connection-notice")).toContainText("Open Google Meet");
+    await expect(effect).toBeDisabled();
+    expect(await fits()).toBe(true);
 
-    // ポップアップを開いたままMeet側の設定が変わっても、表示を同期する。
+    // Sample the skin and a lens in the actual preview, independent of the selected radio.
+    const colors = () => preview.evaluate((canvas: HTMLCanvasElement) => {
+      const ctx = canvas.getContext("2d")!;
+      const [r, g, b, a] = ctx.getImageData(canvas.width / 2, canvas.height * 0.55, 1, 1).data;
+      const [lens] = ctx.getImageData(canvas.width * 0.47, canvas.height * 0.46, 1, 1).data;
+      // The shaded PNGs have partially transparent interiors (alpha 253).
+      return { skin: a! > 245, red: r! - b! > 60, purple: b! - g! > 45, lens: lens! < 70 };
+    });
+    expect(await colors()).toMatchObject({ skin: true, red: true, purple: false, lens: true });
+    await popup.locator(".accessory").click();
+    await expect(preview).toHaveAccessibleName("Sweet potato");
+    expect((await colors()).lens).toBe(false);
+    await popup.locator(".accessory").click();
+    await expect(preview).toHaveAccessibleName("Sweet potato + sunglasses");
+
+    // A storage change from another context updates the popup without reopening it.
     await worker.evaluate(() => chrome.storage.local.set({
       potatoVariant: "purple",
       sunglassesEnabled: false
     }));
-    await expect(popup.locator("input[name='potato-variant'][value='purple']")).toBeChecked();
-    await expect(popup.locator("#sunglasses-toggle")).not.toBeChecked();
-    await expect(popup.locator("#preview-body")).toHaveAttribute("src", /potato-body-purple\.png$/);
-    await expect(popup.locator("#preview-sunglasses")).toBeHidden();
-    await expect(popup.locator("#selection-summary")).toHaveText("Purple potato");
-    await popup.screenshot({ path: test.info().outputPath("popup.png") });
+    await expect(popup.getByRole("radio", { name: "Purple" })).toBeChecked();
+    await expect(shades).not.toBeChecked();
+    await expect(preview).toHaveAccessibleName("Purple potato");
+    expect(await colors()).toMatchObject({ skin: true, purple: true, red: false, lens: false });
+    await popup.locator(".options label").filter({ hasText: "Classic" }).click();
+    await expect(preview).toHaveAccessibleName("Classic potato");
+    await popup.keyboard.press("ArrowLeft");
+    await expect(preview).toHaveAccessibleName("Sprout");
+    await expect(popup.locator("#selection-summary")).toHaveText("Sprout");
+    await popup.locator("main").screenshot({ path: test.info().outputPath("popup.png") });
 
-    // The popup must refresh after asynchronous tracker initialization finishes.
+    const frame = () => preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+    const idle = await frame();
+    await play.click();
+    await expect.poll(async () => (await frame()) !== idle).toBe(true);
+    await expect.poll(async () => (await frame()) === idle).toBe(true);
+    await expect(page.locator("#potato-meet-overlay")).toHaveCount(0);
+    await expect(page.locator('iframe[src$="/face-tracker-host.html"]')).toHaveCount(0);
+
+    // Keep Meet active while exercising the extension UI in the background tab.
     await page.bringToFront();
-    await sendToMeet(worker, true);
-    await expect(popup.locator("#tracking-status")).toHaveText(/Checking 1 video/, { timeout: 15_000 });
-    await expect(popup.locator("#potato-toggle")).toBeChecked();
+    await expect(effect).toBeEnabled();
+    await effect.evaluate((el: HTMLInputElement) => el.click());
+    await expect(popup.locator("#tracking-status")).toHaveText("1 potato · 1 video · Standard", { timeout: 15_000 });
+    await expect(effect).toBeChecked();
     await expect(overlay).toHaveAttribute("data-potato-count", "1");
-    await popup.screenshot({ path: test.info().outputPath("popup-tracking.png") });
-    await sendToMeet(worker, false);
+    await expect(overlay).toHaveAttribute("data-potato-variant", "sprout");
+    expect(await fits()).toBe(true);
+    await popup.locator("main").screenshot({ path: test.info().outputPath("popup-tracking.png") });
+    await shades.evaluate((el: HTMLInputElement) => el.click());
+    await expect(overlay).toHaveAttribute("data-sunglasses-count", "1");
+    await popup.getByRole("radio", { name: "Classic" }).evaluate((el: HTMLInputElement) => el.click());
+    await expect(overlay).toHaveAttribute("data-potato-variant", "classic");
+    await effect.evaluate((el: HTMLInputElement) => el.click());
     await expect(popup.locator("#tracking-status")).toBeHidden();
+    await expect(overlay).toHaveCount(0);
+    if (mode === "normal") await checkExpressions(page, worker);
+    expect(externalRequests).toEqual([]);
+    expect(browserErrors).toEqual([]);
   } finally {
     await context.close();
     const expectedPrefix = `${os.tmpdir()}${path.sep}potato-meet-chrome-`;
